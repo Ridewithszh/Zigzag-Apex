@@ -1081,10 +1081,10 @@ export const GameCanvas = React.forwardRef<GameCanvasHandle, GameCanvasProps>(fu
         }
       }
 
-      // Smooth Isometric 3D Chase Camera + Portrait Aspect Adaptation + FOV boost kick + Shake
+      // Smooth Isometric 3D Chase Camera + Portrait Aspect Adaptation + Forward Turn Lead + FOV boost kick + Shake
       const aspectRatio = camera.aspect || 1;
       const portraitPull = aspectRatio < 1 ? 1 + (1 - aspectRatio) * 0.72 : 1;
-      const baseFov = aspectRatio < 0.85 ? 54 : 46;
+      const baseFov = aspectRatio < 0.85 ? 54 : 48;
       const targetFov = isBoost ? baseFov + 6 : baseFov;
       if (Math.abs(camera.fov - targetFov) > 0.05) {
         camera.fov = THREE.MathUtils.damp(camera.fov, targetFov, 7, dt);
@@ -1098,16 +1098,20 @@ export const GameCanvas = React.forwardRef<GameCanvasHandle, GameCanvasProps>(fu
         shakeZ = (Math.random() - 0.5) * s.shakeIntensity;
       }
 
+      const leadVec = HEADING_VEC[curNode.headingOut];
+      const lookAheadX = leadVec.dx * 1.1;
+      const lookAheadZ = leadVec.dz * 1.1;
+
       _camTarget.set(
-        px + 9.5 * portraitPull + shakeX,
-        12.8 * portraitPull,
-        pz + 9.5 * portraitPull + shakeZ,
+        px + lookAheadX + 10.2 * portraitPull + shakeX,
+        13.6 * portraitPull,
+        pz + lookAheadZ + 10.2 * portraitPull + shakeZ,
       );
       camera.position.x = THREE.MathUtils.damp(camera.position.x, _camTarget.x, 7.5, dt);
       camera.position.y = THREE.MathUtils.damp(camera.position.y, _camTarget.y, 7.5, dt);
       camera.position.z = THREE.MathUtils.damp(camera.position.z, _camTarget.z, 7.5, dt);
 
-      _lookTarget.set(px, 0.2, pz);
+      _lookTarget.set(px + lookAheadX, 0.2, pz + lookAheadZ);
       camera.lookAt(_lookTarget);
 
       keyLight.position.set(px + 14, 24, pz + 10);

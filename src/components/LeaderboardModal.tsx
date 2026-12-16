@@ -10,6 +10,7 @@ import {
 interface LeaderboardModalProps {
   currentUserId: string | null;
   currentUserName: string | null;
+  authError?: string | null;
   onSignIn: () => void;
   onSignOut: () => void;
   onClose: () => void;
@@ -18,6 +19,7 @@ interface LeaderboardModalProps {
 export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
   currentUserId,
   currentUserName,
+  authError = null,
   onSignIn,
   onSignOut,
   onClose,
@@ -130,6 +132,12 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
             <span>Daily Challenge ({todayId})</span>
           </button>
         </div>
+
+        {authError && (
+          <div className="mx-4 sm:mx-5 mt-3 px-3.5 py-2 rounded-lg bg-rose-500/15 border border-rose-500/40 text-xs text-rose-200">
+            {authError}
+          </div>
+        )}
 
         {/* Body */}
         <div className="p-5 overflow-y-auto flex-1">

@@ -1,5 +1,13 @@
 import { initializeApp } from 'firebase/app';
-import { getAuth, GoogleAuthProvider, signInWithPopup, signOut } from 'firebase/auth';
+import {
+  getAuth,
+  getRedirectResult,
+  GoogleAuthProvider,
+  signInWithPopup,
+  signInWithRedirect,
+  signOut,
+  type User,
+} from 'firebase/auth';
 import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
 import firebaseConfig from '../firebase-applet-config.json';
 
@@ -7,6 +15,7 @@ const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
+googleProvider.setCustomParameters({ prompt: 'select_account' });
 
 export enum OperationType {
   CREATE = 'create',
@@ -73,8 +82,52 @@ export async function testConnection(): Promise<void> {
   }
 }
 
-export async function signInWithGoogle() {
-  return signInWithPopup(auth, googleProvider);
+export async function resolveRedirectSignIn(): Promise<{ user?: User; error?: string }> {
+  try {
+    const result = await getRedirectResult(auth);
+    return { user: result?.user };
+  } catch (err) {
+    const code = (err as { code?: string })?.code || '';
+    if (code === 'auth/unauthorized-domain') {
+      return {
+        error: `Add "${window.location.hostname}" to Firebase Auth → Settings → Authorized domains.`,
+      };
+    }
+    return { error: err instanceof Error ? err.message : 'Redirect sign-in failed.' };
+  }
+}
+
+export async function signInWithGoogle(): Promise<{
+  user?: User;
+  redirected?: boolean;
+  cancelled?: boolean;
+  error?: string;
+}> {
+  try {
+    const result = await signInWithPopup(auth, googleProvider);
+    return { user: result.user };
+  } catch (err) {
+    const code = (err as { code?: string })?.code || '';
+    if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+      return { cancelled: true };
+    }
+    if (code === 'auth/unauthorized-domain') {
+      return {
+        error: `Add "${window.location.hostname}" to Firebase Console → Authentication → Settings → Authorized domains.`,
+      };
+    }
+    if (code === 'auth/popup-blocked' || code === 'auth/operation-not-supported-in-this-environment') {
+      try {
+        await signInWithRedirect(auth, googleProvider);
+        return { redirected: true };
+      } catch (redirErr) {
+        return {
+          error: redirErr instanceof Error ? redirErr.message : 'Google sign-in failed.',
+        };
+      }
+    }
+    return { error: err instanceof Error ? err.message : 'Google sign-in failed.' };
+  }
 }
 
 export async function signOutUser() {

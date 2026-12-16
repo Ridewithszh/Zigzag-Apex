@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   Calendar,
   Flame,
@@ -12,12 +12,17 @@ import {
 } from 'lucide-react';
 import type { PlayerCareerLocal } from '../game/types.ts';
 import { getTodayDateId } from '../game/levelGenerator.ts';
+import heroBackdropUrl from '../assets/images/zigzag_hero_backdrop_1797395980006.jpg';
+import crestEmblemUrl from '../assets/images/zigzag_crest_emblem_1797395979159.jpg';
 
 interface TitleScreenProps {
   career: PlayerCareerLocal;
   proMode: boolean;
   muted: boolean;
   userDisplayName: string | null;
+  isCrazyGames?: boolean;
+  authError?: string | null;
+  onDismissAuthError?: () => void;
   onlineCount: number;
   onToggleProMode: () => void;
   onToggleMute: () => void;
@@ -35,6 +40,9 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   proMode,
   muted,
   userDisplayName,
+  isCrazyGames = false,
+  authError = null,
+  onDismissAuthError,
   onlineCount,
   onToggleProMode,
   onToggleMute,
@@ -46,18 +54,22 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   onOpenLeaderboard,
   onSignIn,
 }) => {
+  const [logoFailed, setLogoFailed] = useState(false);
+  const [backdropFailed, setBackdropFailed] = useState(false);
   const todayId = getTodayDateId();
   const dailyDone = career.dailyCompletedDates.includes(todayId);
 
   return (
     <div className="relative h-[100dvh] w-full overflow-y-auto overflow-x-hidden bg-[#090E17] text-[#F4F1EA] flex flex-col justify-between pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(0.75rem,env(safe-area-inset-bottom))]">
       {/* Key-Art Backdrop */}
-      <img
-        src="/src/assets/images/zigzag_hero_backdrop_1797395980006.jpg"
-        alt="Architectural cyber-circuit zigzag board backdrop"
-        referrerPolicy="no-referrer"
-        className="fixed inset-0 w-full h-full object-cover opacity-60 pointer-events-none"
-      />
+      {!backdropFailed && (
+        <img
+          src={heroBackdropUrl}
+          alt="Architectural cyber-circuit zigzag board backdrop"
+          onError={() => setBackdropFailed(true)}
+          className="fixed inset-0 w-full h-full object-cover opacity-60 pointer-events-none"
+        />
+      )}
       {/* Left-Side Atmospheric Gradient Scrim */}
       <div
         className="fixed inset-0 pointer-events-none"
@@ -70,12 +82,21 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
       {/* Top Cyber Header Bar */}
       <div className="relative z-10 flex items-center justify-between gap-2 px-4 sm:px-8 pt-2">
         <div className="flex items-center gap-2.5 min-w-0">
-          <img
-            src="/src/assets/images/zigzag_crest_emblem_1797395979159.jpg"
-            alt="Zigzag Apex Emblem"
-            referrerPolicy="no-referrer"
-            className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg object-cover border border-sky-400/70 shadow-[0_0_12px_rgba(56,189,248,0.35)] shrink-0"
-          />
+          {!logoFailed ? (
+            <img
+              src={crestEmblemUrl}
+              alt="Zigzag Apex Emblem"
+              onError={() => setLogoFailed(true)}
+              className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg object-cover border border-sky-400/70 shadow-[0_0_12px_rgba(56,189,248,0.35)] shrink-0"
+            />
+          ) : (
+            <span className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg bg-[#0D1728] border border-sky-400/70 shadow-[0_0_12px_rgba(56,189,248,0.35)] flex items-center justify-center shrink-0">
+              <svg viewBox="0 0 32 32" className="w-5 h-5" aria-hidden="true">
+                <path d="M5 23 L12 10 L19 21 L27 8" fill="none" stroke="#38BDF8" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" />
+                <circle cx="27" cy="8" r="3" fill="#F59E0B" />
+              </svg>
+            </span>
+          )}
           <span className="font-display font-extrabold text-sm sm:text-base tracking-wide text-white whitespace-nowrap truncate">
             ZIGZAG APEX
           </span>
@@ -97,7 +118,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
               className="px-3 py-2 min-h-[40px] rounded-xl bg-[#0D1728]/92 border border-amber-400/60 text-xs font-bold text-amber-300 hover:border-amber-300 cursor-pointer whitespace-nowrap shadow-[0_0_12px_rgba(245,158,11,0.16)]"
             >
               <span className="sm:hidden">Sign In</span>
-              <span className="hidden sm:inline">Sign In with Google</span>
+              <span className="hidden sm:inline">{isCrazyGames ? 'Pilot Login' : 'Sign In with Google'}</span>
             </button>
           )}
           <button
@@ -110,6 +131,21 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
           </button>
         </div>
       </div>
+
+      {authError && (
+        <div className="relative z-10 mx-4 sm:mx-8 mt-2 max-w-xl px-3.5 py-2.5 rounded-xl bg-rose-500/15 border border-rose-400/50 text-xs text-rose-200 flex items-center justify-between gap-2">
+          <span>{authError}</span>
+          {onDismissAuthError && (
+            <button
+              type="button"
+              onClick={onDismissAuthError}
+              className="px-2 py-0.5 rounded bg-rose-500/20 text-rose-100 font-bold cursor-pointer shrink-0"
+            >
+              ×
+            </button>
+          )}
+        </div>
+      )}
 
       {/* Main Left-Anchored Hero Content */}
       <div className="relative z-10 px-4 sm:px-8 max-w-2xl my-auto py-4 flex flex-col gap-4 sm:gap-5">

@@ -27,6 +27,7 @@ interface CrazyGamesSDKv3 {
   user: {
     isUserAccountAvailable?: boolean;
     getUser: () => Promise<{ username: string; profilePictureUrl?: string } | null>;
+    showAuthPrompt?: () => Promise<{ username: string; profilePictureUrl?: string } | null>;
   };
   data: {
     setItem: (key: string, value: string) => void;
@@ -144,6 +145,28 @@ class CrazyGamesBridge {
 
   public isCrazyGames(): boolean {
     return this.sdkReady && this.environment === 'crazygames';
+  }
+
+  public async getUser(): Promise<{ username: string; profilePictureUrl?: string } | null> {
+    try {
+      await this.init();
+      const sdk = window.CrazyGames?.SDK;
+      if (!this.sdkReady || !sdk?.user?.getUser) return null;
+      return await sdk.user.getUser();
+    } catch {
+      return null;
+    }
+  }
+
+  public async promptAuth(): Promise<{ username: string; profilePictureUrl?: string } | null> {
+    try {
+      await this.init();
+      const sdk = window.CrazyGames?.SDK;
+      if (!this.sdkReady || !sdk?.user?.showAuthPrompt) return null;
+      return await sdk.user.showAuthPrompt();
+    } catch {
+      return null;
+    }
   }
 
   public gameplayStart(): void {

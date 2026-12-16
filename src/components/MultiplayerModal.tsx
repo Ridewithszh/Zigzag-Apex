@@ -55,7 +55,7 @@ export const MultiplayerModal: React.FC<MultiplayerModalProps> = ({
                 Live Multiplayer Arena
               </h2>
               <p className="text-xs text-slate-400">
-                Real-time WebSocket racing · Up to 6 players per lobby
+                Real-time &amp; Instant Arena racing · Up to 6 players per lobby
               </p>
             </div>
           </div>
@@ -97,7 +97,7 @@ export const MultiplayerModal: React.FC<MultiplayerModalProps> = ({
                   Match Level (1 – 10,000)
                 </label>
                 <div className="flex flex-wrap gap-2">
-                  {[120, 1000, 5000, 10000].map((preset) => (
+                  {[1, 120, 1000, 10000].map((preset) => (
                     <button
                       key={preset}
                       type="button"

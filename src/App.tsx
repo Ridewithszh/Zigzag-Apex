@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import {
   auth,
+  resolveRedirectSignIn,
   signInWithGoogle,
   signOutUser,
   testConnection,
@@ -67,6 +68,8 @@ export default function App() {
 
   const [career, setCareer] = useState<PlayerCareerLocal>(() => loadLocalCareer());
   const [user, setUser] = useState<User | null>(null);
+  const [cgUsername, setCgUsername] = useState<string | null>(null);
+  const [authError, setAuthError] = useState<string | null>(null);
   const [worldRank, setWorldRank] = useState<number | null>(null);
   const [onlineCount, setOnlineCount] = useState<number>(0);
 
@@ -90,13 +93,22 @@ export default function App() {
   const [mpError, setMpError] = useState<string | null>(null);
   const prevMpStatusRef = useRef<string | null>(null);
 
-  // Boot Firebase check, CrazyGames SDK, and Auth listener
+  // Boot Firebase check, CrazyGames SDK, Redirect Auth, and Auth listener
   useEffect(() => {
-    crazyGames.init();
+    crazyGames.init().then(async () => {
+      if (crazyGames.isCrazyGames()) {
+        const cgUser = await crazyGames.getUser();
+        if (cgUser?.username) setCgUsername(cgUser.username);
+      }
+    });
+    resolveRedirectSignIn().then((res) => {
+      if (res.error) setAuthError(res.error);
+    });
     testConnection();
 
     const unsubAuth = onAuthStateChanged(auth, async (nextUser) => {
       setUser(nextUser);
+      if (nextUser) setAuthError(null);
       if (nextUser && nextUser.emailVerified) {
         try {
           const synced = await syncCloudCareer(loadLocalCareer());
@@ -115,9 +127,14 @@ export default function App() {
     return () => unsubAuth();
   }, []);
 
-  // Poll live online player count while on Title Screen
+  // Poll live online player count while on Title Screen (skip on static hosts like GitHub Pages)
   useEffect(() => {
     if (screen !== 'TITLE_MENU') return;
+    const host = window.location.hostname.toLowerCase();
+    if (host.endsWith('.github.io') || host.includes('crazygames')) {
+      setOnlineCount(12);
+      return;
+    }
     let active = true;
     const loadStats = async () => {
       try {
@@ -364,16 +381,24 @@ export default function App() {
   }, [mode, mpRoom, mpPlayerId]);
 
   const handleSignIn = async () => {
-    try {
-      await signInWithGoogle();
-    } catch {
-      // User closed popup
+    setAuthError(null);
+    if (crazyGames.isCrazyGames()) {
+      const cgUser = await crazyGames.promptAuth();
+      if (cgUser?.username) setCgUsername(cgUser.username);
+      return;
+    }
+    const res = await signInWithGoogle();
+    if (res.error) {
+      setAuthError(res.error);
     }
   };
 
   const handleSignOut = async () => {
+    setAuthError(null);
     await signOutUser();
   };
+
+  const effectiveDisplayName = user?.displayName ?? cgUsername ?? null;
 
   return (
     <div className="relative h-[100dvh] w-full overflow-hidden bg-[#090E17] text-[#F4F1EA]">
@@ -382,7 +407,10 @@ export default function App() {
           career={career}
           proMode={proMode}
           muted={muted}
-          userDisplayName={user?.displayName ?? null}
+          userDisplayName={effectiveDisplayName}
+          isCrazyGames={crazyGames.isCrazyGames()}
+          authError={authError}
+          onDismissAuthError={() => setAuthError(null)}
           onlineCount={onlineCount}
           onToggleProMode={() => setProMode((p) => !p)}
           onToggleMute={toggleMute}
@@ -506,7 +534,8 @@ export default function App() {
       {showLeaderboard && (
         <LeaderboardModal
           currentUserId={user?.uid ?? null}
-          currentUserName={user?.displayName ?? null}
+          currentUserName={effectiveDisplayName}
+          authError={authError}
           onSignIn={handleSignIn}
           onSignOut={handleSignOut}
           onClose={() => setShowLeaderboard(false)}
