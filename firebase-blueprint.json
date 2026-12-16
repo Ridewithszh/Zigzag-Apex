@@ -1,0 +1,171 @@
+{
+  "entities": {
+    "PlayerProfile": {
+      "title": "PlayerProfile",
+      "description": "Public player profile and global leaderboard ranking statistics (no PII).",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "highestLevel": {
+          "type": "integer"
+        },
+        "totalSolved": {
+          "type": "integer"
+        },
+        "rating": {
+          "type": "integer"
+        },
+        "dailyStreak": {
+          "type": "integer"
+        },
+        "bestScore": {
+          "type": "integer"
+        },
+        "isPublic": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "highestLevel",
+        "totalSolved",
+        "rating",
+        "dailyStreak",
+        "bestScore",
+        "isPublic",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PlayerCareerProgress": {
+      "title": "PlayerCareerProgress",
+      "description": "Private player career progression state stored under the owner's player document.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "highestLevel": {
+          "type": "integer"
+        },
+        "totalStars": {
+          "type": "integer"
+        },
+        "totalMoves": {
+          "type": "integer"
+        },
+        "dailyCompletedDates": {
+          "type": "array"
+        },
+        "recentClears": {
+          "type": "array"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "highestLevel",
+        "totalStars",
+        "totalMoves",
+        "dailyCompletedDates",
+        "recentClears",
+        "updatedAt"
+      ]
+    },
+    "DailyEntry": {
+      "title": "DailyEntry",
+      "description": "Verified daily challenge completion record for a specific UTC date.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "dateId": {
+          "type": "string",
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "timeMs": {
+          "type": "integer"
+        },
+        "moves": {
+          "type": "integer"
+        },
+        "score": {
+          "type": "integer"
+        },
+        "isPublic": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "dateId",
+        "timeMs",
+        "moves",
+        "score",
+        "isPublic",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/players/{userId}": {
+      "schema": {
+        "$ref": "#/entities/PlayerProfile"
+      },
+      "description": "Public player leaderboard rankings and career summary."
+    },
+    "/players/{userId}/progress/{docId}": {
+      "schema": {
+        "$ref": "#/entities/PlayerCareerProgress"
+      },
+      "description": "Private player career progression state."
+    },
+    "/dailyChallenges/{dateId}/entries/{userId}": {
+      "schema": {
+        "$ref": "#/entities/DailyEntry"
+      },
+      "description": "Daily challenge leaderboard entries scoped by YYYY-MM-DD."
+    }
+  }
+}

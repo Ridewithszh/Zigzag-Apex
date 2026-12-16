@@ -1,0 +1,6 @@
+{
+  "name": "Zigzag Apex",
+  "description": "10,000-level progressive zigzag puzzle game with daily challenges, real-time multiplayer, global leaderboards, and CrazyGames SDK support.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

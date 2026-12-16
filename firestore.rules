@@ -1,0 +1,203 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Reusable security primitives
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidDateId(dateId) {
+      return dateId is string && dateId.size() == 10 && dateId.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
+    // Validation Blueprint: PlayerProfile
+    function isValidPlayerProfile(data, userId) {
+      return data.keys().hasAll([
+          'uid', 'displayName', 'highestLevel', 'totalSolved',
+          'rating', 'dailyStreak', 'bestScore', 'isPublic',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'displayName', 'photoURL', 'highestLevel', 'totalSolved',
+          'rating', 'dailyStreak', 'bestScore', 'isPublic',
+          'createdAt', 'updatedAt'
+        ])
+        && data.uid is string
+        && data.uid == request.auth.uid
+        && data.uid == userId
+        && data.displayName is string
+        && data.displayName.size() >= 1
+        && data.displayName.size() <= 40
+        && (!data.keys().hasAny(['photoURL']) || (data.photoURL is string && data.photoURL.size() <= 300))
+        && data.highestLevel is int
+        && data.highestLevel >= 1
+        && data.highestLevel <= 10000
+        && data.totalSolved is int
+        && data.totalSolved >= 0
+        && data.totalSolved <= 100000
+        && data.rating is int
+        && data.rating >= 0
+        && data.rating <= 10000
+        && data.dailyStreak is int
+        && data.dailyStreak >= 0
+        && data.dailyStreak <= 5000
+        && data.bestScore is int
+        && data.bestScore >= 0
+        && data.bestScore <= 10000000
+        && data.isPublic is bool
+        && data.isPublic == true
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: PlayerCareerProgress
+    function isValidCareerProgress(data, userId) {
+      return data.keys().hasAll([
+          'uid', 'highestLevel', 'totalStars', 'totalMoves',
+          'dailyCompletedDates', 'recentClears', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'highestLevel', 'totalStars', 'totalMoves',
+          'dailyCompletedDates', 'recentClears', 'updatedAt'
+        ])
+        && data.uid is string
+        && data.uid == request.auth.uid
+        && data.uid == userId
+        && data.highestLevel is int
+        && data.highestLevel >= 1
+        && data.highestLevel <= 10000
+        && data.totalStars is int
+        && data.totalStars >= 0
+        && data.totalStars <= 50000
+        && data.totalMoves is int
+        && data.totalMoves >= 0
+        && data.totalMoves <= 10000000
+        && data.dailyCompletedDates is list
+        && data.dailyCompletedDates.size() <= 366
+        && (data.dailyCompletedDates.size() == 0 || (data.dailyCompletedDates[0] is string && data.dailyCompletedDates[0].size() == 10))
+        && data.recentClears is list
+        && data.recentClears.size() <= 25
+        && (data.recentClears.size() == 0 || (data.recentClears[0] is string && data.recentClears[0].size() <= 64))
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: DailyEntry
+    function isValidDailyEntry(data, dateId, userId) {
+      return data.keys().hasAll([
+          'uid', 'displayName', 'dateId', 'timeMs', 'moves',
+          'score', 'isPublic', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'displayName', 'dateId', 'timeMs', 'moves',
+          'score', 'isPublic', 'createdAt'
+        ])
+        && data.uid is string
+        && data.uid == request.auth.uid
+        && data.uid == userId
+        && data.displayName is string
+        && data.displayName.size() >= 1
+        && data.displayName.size() <= 40
+        && data.dateId is string
+        && data.dateId == dateId
+        && data.timeMs is int
+        && data.timeMs >= 500
+        && data.timeMs <= 3600000
+        && data.moves is int
+        && data.moves >= 1
+        && data.moves <= 1000
+        && data.score is int
+        && data.score >= 0
+        && data.score <= 10000000
+        && data.isPublic is bool
+        && data.isPublic == true
+        && data.createdAt is timestamp;
+    }
+
+    // Public Leaderboard Profiles (Zero PII)
+    match /players/{userId} {
+      allow get: if isValidId(userId) && (resource == null || existing().isPublic == true || isOwner(userId));
+      allow list: if existing().isPublic == true;
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidPlayerProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidPlayerProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName', 'photoURL', 'highestLevel', 'totalSolved',
+          'rating', 'dailyStreak', 'bestScore', 'updatedAt'
+        ]);
+      allow delete: if false;
+
+      // Private Player Career Progression
+      match /progress/{docId} {
+        allow get: if isValidId(userId) && docId == 'career' && isOwner(userId);
+        allow list: if isOwner(userId) && existing().uid == request.auth.uid;
+        allow create: if isVerifiedUser()
+          && isValidId(userId)
+          && docId == 'career'
+          && isOwner(userId)
+          && isValidCareerProgress(incoming(), userId)
+          && incoming().updatedAt == request.time;
+        allow update: if isVerifiedUser()
+          && isValidId(userId)
+          && docId == 'career'
+          && isOwner(userId)
+          && isValidCareerProgress(incoming(), userId)
+          && incoming().uid == existing().uid
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'highestLevel', 'totalStars', 'totalMoves',
+            'dailyCompletedDates', 'recentClears', 'updatedAt'
+          ]);
+        allow delete: if false;
+      }
+    }
+
+    // Daily Challenge Global Entries
+    match /dailyChallenges/{dateId}/entries/{userId} {
+      allow get: if isValidDateId(dateId) && isValidId(userId) && (resource == null || existing().isPublic == true);
+      allow list: if isValidDateId(dateId) && existing().isPublic == true;
+      allow create: if isVerifiedUser()
+        && isValidDateId(dateId)
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidDailyEntry(incoming(), dateId, userId)
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if false;
+    }
+  }
+}
