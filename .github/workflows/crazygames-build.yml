@@ -1,6 +1,8 @@
 name: Build CrazyGames HTML5 upload
 
 on:
+  pull_request:
+    branches: ["main"]
   workflow_dispatch:
 
 permissions:
