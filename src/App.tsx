@@ -69,6 +69,16 @@ export default function App() {
   const [career, setCareer] = useState<PlayerCareerLocal>(() => loadLocalCareer());
   const [user, setUser] = useState<User | null>(null);
   const [cgUsername, setCgUsername] = useState<string | null>(null);
+  const [localPilotName, setLocalPilotName] = useState<string | null>(() => {
+    try {
+      const saved = crazyGames.loadItem('zigzag_apex_pilot_name');
+      return saved && saved.trim() ? saved.trim() : null;
+    } catch {
+      return null;
+    }
+  });
+  const [showPilotModal, setShowPilotModal] = useState(false);
+  const [pilotDraft, setPilotDraft] = useState('');
   const [authError, setAuthError] = useState<string | null>(null);
   const [worldRank, setWorldRank] = useState<number | null>(null);
   const [onlineCount, setOnlineCount] = useState<number>(0);
@@ -102,7 +112,7 @@ export default function App() {
       }
     });
     resolveRedirectSignIn().then((res) => {
-      if (res.error) setAuthError(res.error);
+      if (res.error && !res.unauthorizedDomain) setAuthError(res.error);
     });
     testConnection();
 
@@ -127,12 +137,12 @@ export default function App() {
     return () => unsubAuth();
   }, []);
 
-  // Poll live online player count while on Title Screen (skip on static hosts like GitHub Pages)
+  // Poll real online player count from backend (skip on static hosts where no WS server runs)
   useEffect(() => {
     if (screen !== 'TITLE_MENU') return;
     const host = window.location.hostname.toLowerCase();
-    if (host.endsWith('.github.io') || host.includes('crazygames')) {
-      setOnlineCount(12);
+    if (host.endsWith('.github.io') || host.includes('crazygames') || window.location.protocol === 'file:') {
+      setOnlineCount(0);
       return;
     }
     let active = true;
@@ -388,6 +398,11 @@ export default function App() {
       return;
     }
     const res = await signInWithGoogle();
+    if (res.unauthorizedDomain) {
+      setPilotDraft(localPilotName || 'Apex Pilot');
+      setShowPilotModal(true);
+      return;
+    }
     if (res.error) {
       setAuthError(res.error);
     }
@@ -395,10 +410,23 @@ export default function App() {
 
   const handleSignOut = async () => {
     setAuthError(null);
+    if (localPilotName) {
+      setLocalPilotName(null);
+      crazyGames.saveItem('zigzag_apex_pilot_name', '');
+    }
     await signOutUser();
   };
 
-  const effectiveDisplayName = user?.displayName ?? cgUsername ?? null;
+  const handleSavePilotName = (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleaned = pilotDraft.trim().slice(0, 28);
+    if (!cleaned) return;
+    setLocalPilotName(cleaned);
+    crazyGames.saveItem('zigzag_apex_pilot_name', cleaned);
+    setShowPilotModal(false);
+  };
+
+  const effectiveDisplayName = user?.displayName ?? cgUsername ?? localPilotName ?? null;
 
   return (
     <div className="relative h-[100dvh] w-full overflow-hidden bg-[#090E17] text-[#F4F1EA]">
@@ -520,7 +548,7 @@ export default function App() {
           room={mpRoom}
           playerId={mpPlayerId}
           error={mpError}
-          defaultName={user?.displayName || 'Apex Pilot'}
+          defaultName={effectiveDisplayName || 'Apex Pilot'}
           onQuickMatch={(name, lv) => multiplayerClient.quickMatch(name, lv)}
           onCreateRoom={(name, lv) => multiplayerClient.createRoom(name, lv)}
           onJoinRoom={(name, code) => multiplayerClient.joinRoom(name, code)}
@@ -540,6 +568,53 @@ export default function App() {
           onSignOut={handleSignOut}
           onClose={() => setShowLeaderboard(false)}
         />
+      )}
+
+      {showPilotModal && (
+        <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
+          <form
+            onSubmit={handleSavePilotName}
+            className="w-full max-w-md bg-[#111927] border border-sky-400/50 rounded-2xl p-5 shadow-2xl flex flex-col gap-4"
+          >
+            <div>
+              <h2 className="font-display font-bold text-lg text-white">Pilot Profile</h2>
+              <p className="mt-1 text-xs text-slate-300 leading-relaxed">
+                Google Sign-In is restricted on <span className="text-sky-300 font-mono-tabular">{window.location.hostname}</span> until this domain is authorized in your own Firebase project. Set your Pilot Callsign below to save progress locally and race in Multiplayer.
+              </p>
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="pilot-callsign-input" className="text-xs font-bold text-slate-300">
+                Pilot Callsign
+              </label>
+              <input
+                id="pilot-callsign-input"
+                type="text"
+                maxLength={28}
+                value={pilotDraft}
+                onChange={(e) => setPilotDraft(e.target.value)}
+                placeholder="Apex Pilot"
+                className="w-full px-3.5 py-2.5 rounded-xl bg-[#090E17] border border-slate-700 focus:border-sky-400 focus:outline-none text-sm text-white"
+              />
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setShowPilotModal(false)}
+                className="px-4 py-2 rounded-xl bg-slate-800 border border-slate-700 text-xs font-bold text-slate-300 hover:text-white cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="px-4 py-2 rounded-xl bg-gradient-to-r from-amber-400 to-orange-500 text-slate-950 text-xs font-extrabold cursor-pointer"
+              >
+                Save Pilot Profile
+              </button>
+            </div>
+          </form>
+        </div>
       )}
     </div>
   );

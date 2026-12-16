@@ -82,7 +82,11 @@ export async function testConnection(): Promise<void> {
   }
 }
 
-export async function resolveRedirectSignIn(): Promise<{ user?: User; error?: string }> {
+export async function resolveRedirectSignIn(): Promise<{
+  user?: User;
+  unauthorizedDomain?: boolean;
+  error?: string;
+}> {
   try {
     const result = await getRedirectResult(auth);
     return { user: result?.user };
@@ -90,6 +94,7 @@ export async function resolveRedirectSignIn(): Promise<{ user?: User; error?: st
     const code = (err as { code?: string })?.code || '';
     if (code === 'auth/unauthorized-domain') {
       return {
+        unauthorizedDomain: true,
         error: `Add "${window.location.hostname}" to Firebase Auth → Settings → Authorized domains.`,
       };
     }
@@ -101,6 +106,7 @@ export async function signInWithGoogle(): Promise<{
   user?: User;
   redirected?: boolean;
   cancelled?: boolean;
+  unauthorizedDomain?: boolean;
   error?: string;
 }> {
   try {
@@ -113,6 +119,7 @@ export async function signInWithGoogle(): Promise<{
     }
     if (code === 'auth/unauthorized-domain') {
       return {
+        unauthorizedDomain: true,
         error: `Add "${window.location.hostname}" to Firebase Console → Authentication → Settings → Authorized domains.`,
       };
     }

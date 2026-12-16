@@ -196,10 +196,14 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
             <Flame className="w-3.5 h-3.5 text-amber-400 fill-amber-400/30" />
             <strong>{career.dailyStreak}</strong>
           </span>
-          <span aria-hidden="true" className="text-slate-600">|</span>
-          <span>
-            <strong className="text-emerald-400">{onlineCount}</strong> Online
-          </span>
+          {onlineCount > 0 && (
+            <>
+              <span aria-hidden="true" className="text-slate-600">|</span>
+              <span>
+                <strong className="text-emerald-400">{onlineCount}</strong> Online
+              </span>
+            </>
+          )}
         </div>
 
         {/* Primary CTA + 10-Round Hard Gauntlet + Pro Mode Toggle */}
