@@ -7,8 +7,12 @@ interface CrazyGamesSDKv3 {
     gameplayStart: () => void;
     gameplayStop: () => void;
     happytime: () => void;
+    loadingStart?: () => void;
+    loadingStop?: () => void;
     sdkGameLoadingStart?: () => void;
     sdkGameLoadingStop?: () => void;
+    settings?: { muteAudio?: boolean };
+    addSettingsChangeListener?: (cb: (settings: { muteAudio?: boolean }) => void) => void;
   };
   ad: {
     requestAd: (
@@ -39,61 +43,131 @@ declare global {
 }
 
 class CrazyGamesBridge {
-  private initialized = false;
+  private initPromise: Promise<void> | null = null;
+  private sdkReady = false;
   private environment: 'crazygames' | 'standalone' = 'standalone';
+  private pendingQueue: Array<() => void> = [];
 
-  public async init(): Promise<void> {
-    if (this.initialized) return;
-    this.initialized = true;
-    try {
-      const sdk = window.CrazyGames?.SDK;
-      if (!sdk) return;
-      await Promise.race([
-        sdk.init(),
-        new Promise<void>((resolve) => setTimeout(resolve, 1200)),
-      ]);
-      if (sdk.environment === 'crazygames') {
-        this.environment = 'crazygames';
+  private waitForSdk(maxAttempts = 60, intervalMs = 50): Promise<CrazyGamesSDKv3 | null> {
+    return new Promise((resolve) => {
+      let attempts = 0;
+      const poll = () => {
+        const sdk = window.CrazyGames?.SDK;
+        if (sdk) {
+          resolve(sdk);
+          return;
+        }
+        attempts++;
+        if (attempts >= maxAttempts) {
+          resolve(null);
+          return;
+        }
+        setTimeout(poll, intervalMs);
+      };
+      poll();
+    });
+  }
+
+  private runWhenReady(fn: (sdk: CrazyGamesSDKv3) => void): void {
+    const sdk = window.CrazyGames?.SDK;
+    if (this.sdkReady && sdk) {
+      try {
+        fn(sdk);
+      } catch {
+        // No-op outside portal
       }
-      sdk.game?.sdkGameLoadingStop?.();
-    } catch {
-      this.environment = 'standalone';
+      return;
     }
+    this.pendingQueue.push(() => {
+      const readySdk = window.CrazyGames?.SDK;
+      if (this.sdkReady && readySdk) {
+        try {
+          fn(readySdk);
+        } catch {
+          // No-op
+        }
+      }
+    });
+  }
+
+  private flushQueue(): void {
+    const queued = this.pendingQueue.splice(0, this.pendingQueue.length);
+    for (const task of queued) {
+      task();
+    }
+  }
+
+  public init(): Promise<void> {
+    if (this.initPromise) return this.initPromise;
+    this.initPromise = (async () => {
+      try {
+        const sdk = await this.waitForSdk();
+        if (!sdk) {
+          this.pendingQueue.length = 0;
+          return;
+        }
+        await sdk.init();
+        if (sdk.environment === 'disabled') {
+          this.sdkReady = false;
+          this.environment = 'standalone';
+          this.pendingQueue.length = 0;
+          return;
+        }
+        this.sdkReady = true;
+        this.environment = sdk.environment === 'crazygames' ? 'crazygames' : 'standalone';
+
+        if (typeof sdk.game?.loadingStop === 'function') {
+          sdk.game.loadingStop();
+        } else if (typeof sdk.game?.sdkGameLoadingStop === 'function') {
+          sdk.game.sdkGameLoadingStop();
+        }
+
+        const settings = sdk.game?.settings;
+        if (settings && typeof settings.muteAudio === 'boolean') {
+          soundEngine.setAdMuted(settings.muteAudio);
+        }
+        sdk.game?.addSettingsChangeListener?.((next) => {
+          if (next && typeof next.muteAudio === 'boolean') {
+            soundEngine.setAdMuted(next.muteAudio);
+          }
+        });
+
+        this.flushQueue();
+      } catch {
+        this.sdkReady = false;
+        this.environment = 'standalone';
+        this.pendingQueue.length = 0;
+      }
+    })();
+    return this.initPromise;
   }
 
   public isCrazyGames(): boolean {
-    return this.environment === 'crazygames';
+    return this.sdkReady && this.environment === 'crazygames';
   }
 
   public gameplayStart(): void {
-    try {
-      window.CrazyGames?.SDK?.game?.gameplayStart();
-    } catch {
-      // No-op outside portal
-    }
+    this.runWhenReady((sdk) => {
+      sdk.game?.gameplayStart?.();
+    });
   }
 
   public gameplayStop(): void {
-    try {
-      window.CrazyGames?.SDK?.game?.gameplayStop();
-    } catch {
-      // No-op outside portal
-    }
+    this.runWhenReady((sdk) => {
+      sdk.game?.gameplayStop?.();
+    });
   }
 
   public happytime(): void {
-    try {
-      window.CrazyGames?.SDK?.game?.happytime();
-    } catch {
-      // No-op outside portal
-    }
+    this.runWhenReady((sdk) => {
+      sdk.game?.happytime?.();
+    });
   }
 
   public requestRewardedAd(): Promise<boolean> {
     return new Promise((resolve) => {
       const sdk = window.CrazyGames?.SDK;
-      if (!sdk?.ad || this.environment !== 'crazygames') {
-        // Graceful standalone reward fallback
+      if (!this.sdkReady || !sdk?.ad || this.environment !== 'crazygames') {
         resolve(true);
         return;
       }
@@ -122,7 +196,7 @@ class CrazyGamesBridge {
   public requestMidgameAd(): Promise<void> {
     return new Promise((resolve) => {
       const sdk = window.CrazyGames?.SDK;
-      if (!sdk?.ad || this.environment !== 'crazygames') {
+      if (!this.sdkReady || !sdk?.ad || this.environment !== 'crazygames') {
         resolve();
         return;
       }
@@ -150,7 +224,7 @@ class CrazyGamesBridge {
 
   public saveItem(key: string, value: string): void {
     try {
-      if (this.environment === 'crazygames' && window.CrazyGames?.SDK?.data) {
+      if (this.sdkReady && this.environment === 'crazygames' && window.CrazyGames?.SDK?.data) {
         window.CrazyGames.SDK.data.setItem(key, value);
       }
     } catch {
@@ -165,7 +239,7 @@ class CrazyGamesBridge {
 
   public loadItem(key: string): string | null {
     try {
-      if (this.environment === 'crazygames' && window.CrazyGames?.SDK?.data) {
+      if (this.sdkReady && this.environment === 'crazygames' && window.CrazyGames?.SDK?.data) {
         const val = window.CrazyGames.SDK.data.getItem(key);
         if (val) return val;
       }
